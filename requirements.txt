@@ -1,0 +1,7 @@
+slack-bolt>=1.18.0
+slack-sdk>=3.23.0
+python-dotenv>=1.0.0
+openai>=1.0.0
+
+# Local memory system as editable package
+-e ./memory

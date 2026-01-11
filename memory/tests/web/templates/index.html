@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory System Explorer</title>
+    
+    <!-- Vis.js for graph visualization -->
+    <script src="https://unpkg.com/vis-network@9.1.2/dist/vis-network.min.js"></script>
+    <link href="https://unpkg.com/vis-network@9.1.2/dist/dist/vis-network.min.css" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        #graph {
+            width: 100%;
+            height: 600px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #fafafa;
+        }
+        
+        .stat-card {
+            transition: transform 0.2s;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-2px);
+        }
+        
+        .node-detail {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">🧠 Memory System Explorer</h1>
+            <p class="text-gray-600">Visualize and explore your memory graph</p>
+        </div>
+        
+        <!-- Statistics Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-8">
+            <div class="stat-card bg-white rounded-lg shadow p-6">
+                <div class="text-sm text-gray-600">Observations</div>
+                <div class="text-3xl font-bold text-blue-600">{{ stats.observations }}</div>
+            </div>
+            <div class="stat-card bg-white rounded-lg shadow p-6">
+                <div class="text-sm text-gray-600">Memory Nodes</div>
+                <div class="text-3xl font-bold text-green-600">{{ stats.nodes }}</div>
+            </div>
+            <div class="stat-card bg-white rounded-lg shadow p-6">
+                <div class="text-sm text-gray-600">Relationships</div>
+                <div class="text-3xl font-bold text-purple-600">{{ stats.edges }}</div>
+            </div>
+            <div class="stat-card bg-white rounded-lg shadow p-6">
+                <div class="text-sm text-gray-600">Patterns</div>
+                <div class="text-3xl font-bold text-orange-600">{{ stats.patterns }}</div>
+            </div>
+            <div class="stat-card bg-white rounded-lg shadow p-6">
+                <div class="text-sm text-gray-600">Evidence</div>
+                <div class="text-3xl font-bold text-yellow-600">{{ stats.evidence_objects }}</div>
+            </div>
+            <div class="stat-card bg-white rounded-lg shadow p-6">
+                <div class="text-sm text-gray-600">Blobs</div>
+                <div class="text-3xl font-bold text-red-600">{{ stats.blobs }}</div>
+            </div>
+            <div class="stat-card bg-white rounded-lg shadow p-6">
+                <div class="text-sm text-gray-600">Aliases</div>
+                <div class="text-3xl font-bold text-indigo-600">{{ stats.aliases }}</div>
+            </div>
+        </div>
+        
+        <!-- Main Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Graph Visualization -->
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-2xl font-bold text-gray-800">Memory Graph</h2>
+                        <div class="flex gap-2">
+                            <select id="nodeTypeFilter" class="px-3 py-2 border rounded text-sm">
+                                <option value="">All Types</option>
+                                <option value="entity">Entities</option>
+                                <option value="event">Events</option>
+                                <option value="topic">Topics</option>
+                                <option value="claim">Claims</option>
+                                <option value="commitment">Commitments</option>
+                            </select>
+                            <button onclick="loadGraph()" class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
+                                Refresh
+                            </button>
+                        </div>
+                    </div>
+                    <div id="graph"></div>
+                    <div class="mt-4 text-sm text-gray-600">
+                        <p>💡 Click on nodes to see details. Drag to explore. Scroll to zoom.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Sidebar -->
+            <div class="lg:col-span-1">
+                <!-- Search -->
+                <div class="bg-white rounded-lg shadow p-6 mb-6">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">Search</h3>
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Search nodes..." 
+                        class="w-full px-3 py-2 border rounded mb-2"
+                        onkeyup="handleSearch(event)"
+                    >
+                    <div id="searchResults" class="mt-2"></div>
+                </div>
+                
+                <!-- Node Details -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">Node Details</h3>
+                    <div id="nodeDetails" class="node-detail text-sm text-gray-600">
+                        <p>Click on a node to view details</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tabs for Additional Info -->
+        <div class="mt-8 bg-white rounded-lg shadow">
+            <div class="border-b border-gray-200">
+                <nav class="flex -mb-px overflow-x-auto">
+                    <button class="tab-btn active px-6 py-4 text-sm font-medium border-b-2 whitespace-nowrap" data-tab="patterns">
+                        Top Patterns
+                    </button>
+                    <button class="tab-btn px-6 py-4 text-sm font-medium border-b-2 whitespace-nowrap" data-tab="observations">
+                        Observations
+                    </button>
+                    <button class="tab-btn px-6 py-4 text-sm font-medium border-b-2 whitespace-nowrap" data-tab="evidence">
+                        Evidence Objects
+                    </button>
+                    <button class="tab-btn px-6 py-4 text-sm font-medium border-b-2 whitespace-nowrap" data-tab="blobs">
+                        Blobs (Raw)
+                    </button>
+                    <button class="tab-btn px-6 py-4 text-sm font-medium border-b-2 whitespace-nowrap" data-tab="aliases">
+                        Aliases
+                    </button>
+                    <button class="tab-btn px-6 py-4 text-sm font-medium border-b-2 whitespace-nowrap" data-tab="links">
+                        Evidence Links
+                    </button>
+                    <button class="tab-btn px-6 py-4 text-sm font-medium border-b-2 whitespace-nowrap" data-tab="query">
+                        Query Memory
+                    </button>
+                </nav>
+            </div>
+            
+            <div class="p-6">
+                <!-- Patterns Tab -->
+                <div id="patterns-tab" class="tab-content">
+                    <div id="patternsList">Loading patterns...</div>
+                </div>
+                
+                <!-- Observations Tab -->
+                <div id="observations-tab" class="tab-content hidden">
+                    <div id="observationsList">Loading observations...</div>
+                </div>
+                
+                <!-- Evidence Tab -->
+                <div id="evidence-tab" class="tab-content hidden">
+                    <div class="mb-4">
+                        <select id="evidenceTypeFilter" class="px-3 py-2 border rounded text-sm" onchange="loadEvidence()">
+                            <option value="">All Types</option>
+                            <option value="message">Messages</option>
+                            <option value="call">Calls</option>
+                            <option value="meeting">Meetings</option>
+                            <option value="invoice">Invoices</option>
+                            <option value="document">Documents</option>
+                            <option value="url">URLs</option>
+                            <option value="article">Articles</option>
+                        </select>
+                    </div>
+                    <div id="evidenceList">Loading evidence...</div>
+                </div>
+                
+                <!-- Blobs Tab -->
+                <div id="blobs-tab" class="tab-content hidden">
+                    <div class="mb-4">
+                        <select id="blobTypeFilter" class="px-3 py-2 border rounded text-sm" onchange="loadBlobs()">
+                            <option value="">All Types</option>
+                            <option value="video">Video</option>
+                            <option value="audio">Audio</option>
+                            <option value="screenshot">Screenshot</option>
+                        </select>
+                    </div>
+                    <div id="blobsList">Loading blobs...</div>
+                </div>
+                
+                <!-- Aliases Tab -->
+                <div id="aliases-tab" class="tab-content hidden">
+                    <div id="aliasesList">Loading aliases...</div>
+                </div>
+                
+                <!-- Evidence Links Tab -->
+                <div id="links-tab" class="tab-content hidden">
+                    <div id="evidenceLinksList">Loading evidence links...</div>
+                </div>
+                
+                <!-- Query Tab -->
+                <div id="query-tab" class="tab-content hidden">
+                    <div class="mb-4">
+                        <input 
+                            type="text" 
+                            id="queryInput" 
+                            placeholder="Ask a question..." 
+                            class="w-full px-4 py-3 border rounded-lg"
+                        >
+                        <button onclick="executeQuery()" class="mt-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                            Query
+                        </button>
+                    </div>
+                    <div id="queryResults"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/static/app.js"></script>
+</body>
+</html>
+
